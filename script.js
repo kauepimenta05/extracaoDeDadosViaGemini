@@ -17,13 +17,16 @@ document.addEventListener('DOMContentLoaded', () => {
   setupContasReceberCRUD();
   setupDashboard();
   setupAuth();
+  setupRagFlow();
   loadGitCommitInfo();
 
-  // Carrega chave de API salva no localStorage
+  // Carrega chave de API salva no localStorage (sincronizada em Extração e RAG)
   const savedKey = localStorage.getItem('user_gemini_api_key');
   const apiKeyInput = document.getElementById('api-key-input');
-  if (savedKey && apiKeyInput) {
-    apiKeyInput.value = savedKey;
+  const ragApiKeyInput = document.getElementById('rag-api-key-input');
+  if (savedKey) {
+    if (apiKeyInput) apiKeyInput.value = savedKey;
+    if (ragApiKeyInput) ragApiKeyInput.value = savedKey;
   }
 
   // Carrega dados iniciais do dashboard
@@ -65,6 +68,7 @@ window.navigateTo = function(viewId) {
   const labels = {
     'dashboard': 'Dashboard',
     'extracao': 'Extração de NF-e com IA',
+    'rag': 'Consulta Inteligente com RAG (N3)',
     'pessoas': 'Manter Pessoas',
     'classificacoes': 'Manter Classificações',
     'contas-pagar': 'Contas a Pagar',
@@ -83,9 +87,16 @@ window.navigateTo = function(viewId) {
     sidebar.classList.remove('open');
   }
 
-  // Se navegou para o dashboard, atualiza os dados
+  // Atualiza dados ao navegar
   if (viewId === 'dashboard') {
     loadDashboardData();
+  } else if (viewId === 'rag') {
+    carregarStatusRag();
+    const savedKey = localStorage.getItem('user_gemini_api_key');
+    const ragKeyEl = document.getElementById('rag-api-key-input');
+    if (savedKey && ragKeyEl && !ragKeyEl.value) {
+      ragKeyEl.value = savedKey;
+    }
   }
 };
 
@@ -125,7 +136,10 @@ function setupExtractionFlow() {
     });
 
     apiKeyInput.addEventListener('input', () => {
-      localStorage.setItem('user_gemini_api_key', apiKeyInput.value.trim());
+      const val = apiKeyInput.value.trim();
+      localStorage.setItem('user_gemini_api_key', val);
+      const ragKey = document.getElementById('rag-api-key-input');
+      if (ragKey) ragKey.value = val;
     });
   }
 
@@ -1041,6 +1055,324 @@ async function loadGitCommitInfo() {
   } catch (e) {
     console.warn('Não foi possível obter commit git:', e);
   }
+}
+
+// ==========================================================================
+// 8. ETAPA 3 (N3): CONSULTA INTELIGENTE COM RAG (SIMPLES E EMBEDDINGS)
+// ==========================================================================
+function setupRagFlow() {
+  const ragKeyInput = document.getElementById('rag-api-key-input');
+  const btnRagToggleKey = document.getElementById('btn-rag-toggle-key');
+  const btnReindex = document.getElementById('btn-rag-reindex');
+  const btnSubmit = document.getElementById('btn-rag-submit');
+  const questionInput = document.getElementById('rag-question-input');
+  const modeOptions = document.querySelectorAll('.rag-mode-option');
+  const suggestionChips = document.querySelectorAll('.rag-chip');
+
+  if (!btnSubmit || !questionInput) return;
+
+  // Sincronização da API Key com localStorage e com a aba de Extração
+  if (ragKeyInput) {
+    ragKeyInput.addEventListener('input', () => {
+      const val = ragKeyInput.value.trim();
+      localStorage.setItem('user_gemini_api_key', val);
+      const extracaoKey = document.getElementById('api-key-input');
+      if (extracaoKey) extracaoKey.value = val;
+    });
+  }
+
+  if (btnRagToggleKey && ragKeyInput) {
+    btnRagToggleKey.addEventListener('click', () => {
+      ragKeyInput.type = ragKeyInput.type === 'password' ? 'text' : 'password';
+    });
+  }
+
+  // Seletor visual de modo (Simples / Embeddings / Comparar)
+  modeOptions.forEach(opt => {
+    opt.addEventListener('click', () => {
+      modeOptions.forEach(o => o.classList.remove('active'));
+      opt.classList.add('active');
+      const radio = opt.querySelector('input[type="radio"]');
+      if (radio) radio.checked = true;
+    });
+  });
+
+  // Chips de perguntas sugeridas
+  suggestionChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      const q = chip.getAttribute('data-question');
+      if (q) {
+        questionInput.value = q;
+        questionInput.focus();
+      }
+    });
+  });
+
+  // Enviar com Ctrl+Enter
+  questionInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      btnSubmit.click();
+    }
+  });
+
+  // Botão Reindexar Embeddings
+  if (btnReindex) {
+    btnReindex.addEventListener('click', async () => {
+      const apiKey = (ragKeyInput?.value || localStorage.getItem('user_gemini_api_key') || '').trim();
+      if (!apiKey) {
+        alert('Informe sua Chave API Gemini antes de reindexar os embeddings.');
+        ragKeyInput?.focus();
+        return;
+      }
+
+      const originalText = btnReindex.textContent;
+      btnReindex.textContent = '⏳ Gerando vetores...';
+      btnReindex.disabled = true;
+
+      try {
+        const resp = await fetch('/api/rag/reindexar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.error || data.details || 'Erro ao reindexar base vetorial.');
+        }
+        alert(data.message || 'Embeddings atualizados com sucesso!');
+        carregarStatusRag();
+      } catch (err) {
+        alert(`Erro na reindexação: ${err.message}`);
+      } finally {
+        btnReindex.textContent = originalText;
+        btnReindex.disabled = false;
+      }
+    });
+  }
+
+  // Botão Consultar RAG
+  btnSubmit.addEventListener('click', async () => {
+    const pergunta = questionInput.value.trim();
+    const apiKey = (ragKeyInput?.value || localStorage.getItem('user_gemini_api_key') || '').trim();
+    const modeRadio = document.querySelector('input[name="rag-mode"]:checked');
+    const modo = modeRadio ? modeRadio.value : 'simples';
+
+    if (!apiKey) {
+      alert('Por favor, informe sua Chave da API Gemini antes de consultar.');
+      ragKeyInput?.focus();
+      return;
+    }
+
+    if (!pergunta) {
+      alert('Por favor, digite uma pergunta sobre o Banco de Dados.');
+      questionInput.focus();
+      return;
+    }
+
+    const loadingEl = document.getElementById('rag-loading');
+    const loadingTitle = document.getElementById('rag-loading-title');
+    const loadingDesc = document.getElementById('rag-loading-desc');
+    const resultsContainer = document.getElementById('rag-results-container');
+    const btnText = document.getElementById('btn-rag-submit-text');
+
+    const endpointMap = {
+      simples: '/api/rag/simples',
+      embeddings: '/api/rag/embeddings',
+      comparar: '/api/rag/comparar'
+    };
+
+    const descMap = {
+      simples: 'Executando busca lexical por palavras-chave no SQLite e gerando resposta elaborada com o LLM Gemini...',
+      embeddings: 'Sincronizando vetores na tabela RAG_EMBEDDINGS, calculando Similaridade de Cosseno e gerando resposta com o LLM Gemini...',
+      comparar: 'Executando RAG Simples (Lexical) e RAG Embeddings (Semântico Vetorial) simultaneamente para comparação...'
+    };
+
+    loadingTitle.textContent = modo === 'comparar'
+      ? 'Executando RAG Simples e RAG Embeddings...'
+      : modo === 'embeddings'
+        ? 'Executando Busca Semântica (RAG Embeddings)...'
+        : 'Executando Busca Lexical (RAG Simples)...';
+    loadingDesc.textContent = descMap[modo];
+    loadingEl.style.display = 'flex';
+    resultsContainer.style.display = 'none';
+    btnSubmit.disabled = true;
+    btnText.textContent = 'Consultando...';
+
+    try {
+      const resp = await fetch(endpointMap[modo], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pergunta, apiKey })
+      });
+
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || data.details || `Erro do servidor: ${resp.status}`);
+      }
+
+      if (modo === 'comparar') {
+        resultsContainer.className = 'rag-results-grid two-cols';
+        resultsContainer.innerHTML =
+          renderRagPanelHtml(data.simples) +
+          renderRagPanelHtml(data.embeddings);
+      } else {
+        resultsContainer.className = 'rag-results-grid';
+        resultsContainer.innerHTML = renderRagPanelHtml(data);
+      }
+
+      resultsContainer.style.display = 'grid';
+      resultsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      carregarStatusRag();
+    } catch (err) {
+      console.error('Erro na consulta RAG:', err);
+      alert(`Erro na consulta RAG: ${err.message}`);
+    } finally {
+      loadingEl.style.display = 'none';
+      btnSubmit.disabled = false;
+      btnText.textContent = 'Consultar RAG';
+    }
+  });
+}
+
+async function carregarStatusRag() {
+  const badge = document.getElementById('rag-vector-badge');
+  if (!badge) return;
+  try {
+    const resp = await fetch('/api/rag/status');
+    if (!resp.ok) return;
+    const s = await resp.json();
+    badge.textContent = `Base Vetorial: ${s.totalEmbeddingsSalvos}/${s.totalDocumentosBanco} registros indexados${s.modeloEmbedding ? ` (${s.modeloEmbedding})` : ''}`;
+  } catch {
+    badge.textContent = 'Base Vetorial: indisponível';
+  }
+}
+
+function renderRagPanelHtml(res) {
+  const isEmbeddings = res.tipo === 'EMBEDDINGS';
+  const panelClass = isEmbeddings ? 'panel-embeddings' : 'panel-simples';
+  const badgeLabel = isEmbeddings
+    ? '🧠 RAG EMBEDDINGS (35%) — BUSCA SEMÂNTICA VETORIAL'
+    : '🔎 RAG SIMPLES (25%) — BUSCA LEXICAL / PALAVRAS-CHAVE';
+
+  const metaPills = isEmbeddings
+    ? `
+      <span class="rag-meta-pill">Embedding: ${escapeHtml(res.modeloEmbedding || '-')}</span>
+      <span class="rag-meta-pill">Vetor: ${res.dimensoesVetor || 0}D</span>
+      <span class="rag-meta-pill">Base Vetorial: ${res.totalVetoresBase || 0} docs</span>
+      <span class="rag-meta-pill">LLM: ${escapeHtml(res.modeloLLM || '-')}</span>
+      <span class="rag-meta-pill">⏱ ${res.tempoMs || 0} ms</span>
+    `
+    : `
+      <span class="rag-meta-pill">Termos: ${res.termosBuscados?.length ? escapeHtml(res.termosBuscados.join(', ')) : 'nenhum'}</span>
+      <span class="rag-meta-pill">Base Analisada: ${res.totalBaseAnalisada || 0} docs</span>
+      <span class="rag-meta-pill">LLM: ${escapeHtml(res.modeloLLM || '-')}</span>
+      <span class="rag-meta-pill">⏱ ${res.tempoMs || 0} ms</span>
+    `;
+
+  const docs = Array.isArray(res.documentosRecuperados) ? res.documentosRecuperados : [];
+  const docsHtml = docs.length > 0
+    ? docs.map((d, idx) => {
+        if (isEmbeddings) {
+          const pct = Math.max(0, Math.min(100, Number(d.similaridadePercentual || 0)));
+          return `
+            <div class="rag-doc-item">
+              <div class="rag-doc-item-top">
+                <div>
+                  <span class="rag-doc-entity">#${idx + 1} • ${escapeHtml(d.entidade)} #${d.idRegistro}</span>
+                  <strong style="margin-left: 6px; color: #0f172a;">${escapeHtml(d.titulo || '')}</strong>
+                </div>
+                <span class="rag-score-badge semantic">Similaridade: ${pct.toFixed(2)}%</span>
+              </div>
+              <div class="rag-sim-bar-track">
+                <div class="rag-sim-bar-fill" style="width: ${pct}%;"></div>
+              </div>
+              <div class="rag-doc-content">${escapeHtml(d.conteudo)}</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="rag-doc-item">
+            <div class="rag-doc-item-top">
+              <div>
+                <span class="rag-doc-entity">#${idx + 1} • ${escapeHtml(d.entidade)} #${d.idRegistro}</span>
+                <strong style="margin-left: 6px; color: #0f172a;">${escapeHtml(d.titulo || '')}</strong>
+              </div>
+              <span class="rag-score-badge lexical">Match: ${escapeHtml((d.matches || []).join(', '))} (pts: ${d.scoreLexical})</span>
+            </div>
+            <div class="rag-doc-content">${escapeHtml(d.conteudo)}</div>
+          </div>
+        `;
+      }).join('')
+    : `<div class="rag-doc-item" style="color: #64748b; font-style: italic;">Nenhum registro específico atingiu correspondência exata nesta busca (o LLM respondeu com base no resumo consolidado do banco).</div>`;
+
+  return `
+    <article class="rag-result-panel ${panelClass}">
+      <div class="rag-panel-header">
+        <div>
+          <span class="rag-panel-badge">${badgeLabel}</span>
+          <h3 class="rag-panel-title">${escapeHtml(res.tituloMetodo || '')}</h3>
+          <div class="rag-panel-meta">${metaPills}</div>
+        </div>
+      </div>
+
+      <div class="rag-panel-body">
+        <div class="rag-question-echo">
+          <strong>Pergunta:</strong> "${escapeHtml(res.pergunta)}"
+        </div>
+
+        <div class="rag-answer-box">
+          <h4>✨ Resposta Elaborada pelo LLM (Gemini)</h4>
+          <div class="rag-answer-content">${formatMarkdownBasic(res.respostaLLM || '')}</div>
+        </div>
+
+        <div class="rag-context-section">
+          <div class="rag-context-title">
+            <span>🗄️ Registros Recuperados do Banco de Dados (${docs.length})</span>
+            <span>${isEmbeddings ? 'Ordenado por Similaridade de Cosseno' : 'Ordenado por Correspondência Lexical'}</span>
+          </div>
+          <div class="rag-doc-list">
+            ${docsHtml}
+          </div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+/**
+ * Converte Markdown simples retornado pelo LLM em HTML seguro
+ */
+function formatMarkdownBasic(text) {
+  const safe = escapeHtml(text || '');
+  const lines = safe.split('\n');
+  let html = '';
+  let inList = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const formattedLine = line
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:1px 5px;border-radius:4px;font-family:var(--font-mono);font-size:0.84em;">$1</code>');
+
+    if (/^[-*•]\s+/.test(line)) {
+      if (!inList) {
+        html += '<ul>';
+        inList = true;
+      }
+      html += `<li>${formattedLine.replace(/^[-*•]\s+/, '')}</li>`;
+    } else {
+      if (inList) {
+        html += '</ul>';
+        inList = false;
+      }
+      if (line.length > 0) {
+        html += `<p>${formattedLine}</p>`;
+      }
+    }
+  }
+  if (inList) html += '</ul>';
+  return html;
 }
 
 // ==========================================================================

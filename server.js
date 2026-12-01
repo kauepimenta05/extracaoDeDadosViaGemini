@@ -11,6 +11,12 @@ import {
   getQuery,
   allQuery
 } from './database.js';
+import {
+  executarRagSimples,
+  executarRagEmbeddings,
+  sincronizarEmbeddings,
+  obterStatusRag
+} from './rag.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -874,6 +880,107 @@ app.post('/api/auth/login', (req, res) => {
   return res.status(401).json({
     error: 'Credenciais inválidas. Use usuário: coordenador e senha: admin123'
   });
+});
+
+/* ==========================================================================
+   8. ETAPA 3 (N3): CONSULTA INTELIGENTE COM RAG (SIMPLES E EMBEDDINGS)
+   ========================================================================== */
+
+// Status da base vetorial de embeddings
+app.get('/api/rag/status', async (req, res) => {
+  try {
+    const status = await obterStatusRag();
+    res.json(status);
+  } catch (error) {
+    console.error('Erro ao consultar status RAG:', error);
+    res.status(500).json({ error: 'Erro ao consultar status do RAG', details: error.message });
+  }
+});
+
+// Forçar reindexação dos embeddings do banco de dados
+app.post('/api/rag/reindexar', async (req, res) => {
+  try {
+    const apiKey = req.body?.apiKey?.trim();
+    if (!apiKey) {
+      return res.status(400).json({ error: 'Informe sua chave da API Gemini para gerar os embeddings.' });
+    }
+    const resultado = await sincronizarEmbeddings(apiKey, true);
+    res.json({
+      success: true,
+      message: `Base vetorial reindexada com sucesso! (${resultado.totalVetores} registros vetorizados)`,
+      ...resultado
+    });
+  } catch (error) {
+    console.error('Erro ao reindexar embeddings:', error);
+    res.status(500).json({ error: 'Erro ao gerar embeddings no Gemini.', details: error.message });
+  }
+});
+
+// 8.1 RAG SIMPLES (Busca Lexical / Palavras-Chave + LLM)
+app.post('/api/rag/simples', async (req, res) => {
+  try {
+    const pergunta = req.body?.pergunta?.trim();
+    const apiKey = req.body?.apiKey?.trim();
+
+    if (!apiKey) {
+      return res.status(400).json({ error: 'Informe sua chave da API Gemini para realizar a consulta RAG.' });
+    }
+    if (!pergunta) {
+      return res.status(400).json({ error: 'Digite uma pergunta referente ao Banco de Dados.' });
+    }
+
+    const resultado = await executarRagSimples(pergunta, apiKey);
+    res.json(resultado);
+  } catch (error) {
+    console.error('Erro no RAG Simples:', error);
+    res.status(500).json({ error: 'Erro ao executar busca RAG Simples.', details: error.message });
+  }
+});
+
+// 8.2 RAG EMBEDDINGS (Busca Semântica Vetorial por Similaridade de Cosseno + LLM)
+app.post('/api/rag/embeddings', async (req, res) => {
+  try {
+    const pergunta = req.body?.pergunta?.trim();
+    const apiKey = req.body?.apiKey?.trim();
+
+    if (!apiKey) {
+      return res.status(400).json({ error: 'Informe sua chave da API Gemini para realizar a consulta semântica.' });
+    }
+    if (!pergunta) {
+      return res.status(400).json({ error: 'Digite uma pergunta referente ao Banco de Dados.' });
+    }
+
+    const resultado = await executarRagEmbeddings(pergunta, apiKey);
+    res.json(resultado);
+  } catch (error) {
+    console.error('Erro no RAG Embeddings:', error);
+    res.status(500).json({ error: 'Erro ao executar busca RAG Embeddings (Semântica).', details: error.message });
+  }
+});
+
+// 8.3 Comparação Simultânea (RAG Simples vs RAG Embeddings)
+app.post('/api/rag/comparar', async (req, res) => {
+  try {
+    const pergunta = req.body?.pergunta?.trim();
+    const apiKey = req.body?.apiKey?.trim();
+
+    if (!apiKey) {
+      return res.status(400).json({ error: 'Informe sua chave da API Gemini para realizar a comparação RAG.' });
+    }
+    if (!pergunta) {
+      return res.status(400).json({ error: 'Digite uma pergunta referente ao Banco de Dados.' });
+    }
+
+    const [simples, embeddings] = await Promise.all([
+      executarRagSimples(pergunta, apiKey),
+      executarRagEmbeddings(pergunta, apiKey)
+    ]);
+
+    res.json({ pergunta, simples, embeddings });
+  } catch (error) {
+    console.error('Erro na comparação RAG:', error);
+    res.status(500).json({ error: 'Erro ao executar comparação RAG.', details: error.message });
+  }
 });
 
 // Inicialização do servidor

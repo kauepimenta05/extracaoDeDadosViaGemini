@@ -24,7 +24,7 @@
         </div>
         <div class="brand-text">
           <h2>Projeto Financeiro</h2>
-          <span>Avaliação N2</span>
+          <span>Avaliação N2 / N3</span>
         </div>
       </div>
 
@@ -72,6 +72,17 @@
             <polyline points="10 9 9 9 8 9"/>
           </svg>
           <span>Extrair NF com IA (1ª e 2ª Etapa)</span>
+        </a>
+
+        <div class="nav-category">FLUXO N3: AGENTE INTELIGENTE</div>
+        <a href="#rag" class="nav-item nav-highlight-rag" data-view="rag">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            <path d="M11 8v6"/>
+            <path d="M8 11h6"/>
+          </svg>
+          <span>Consulta com RAG (3ª Etapa)</span>
         </a>
 
         <div class="nav-category">CADASTROS</div>
@@ -207,15 +218,20 @@
             </div>
           </div>
 
-          <!-- Card de Ação Rápida para a N2 -->
+          <!-- Card de Ação Rápida para N2 e N3 -->
           <div class="content-card n2-highlight-banner">
             <div class="banner-icon">⚡</div>
             <div class="banner-body">
-              <h3>Avaliação N2 - Processamento Inteligente com IA Gemini</h3>
-              <p>Envie o PDF de uma nota fiscal para extrair os dados automaticamente, consultar fornecedores/faturados/despesas no banco de dados e registrar o movimento no Contas a Pagar com identificação única de parcelas.</p>
-              <button type="button" class="btn-primary" onclick="navigateTo('extracao')">
-                📄 Ir para Extração e Análise de Nota Fiscal
-              </button>
+              <h3>Avaliações N2 & N3 - Processamento de NF-e e Consulta Inteligente com RAG</h3>
+              <p>Extraia notas fiscais com Gemini, persista automaticamente no banco relacional e faça perguntas em linguagem natural ao Banco de Dados utilizando <strong>RAG Simples</strong> e <strong>RAG Embeddings (Busca Semântica)</strong>.</p>
+              <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <button type="button" class="btn-primary" onclick="navigateTo('extracao')">
+                  📄 Extração e Análise de NF-e (N2)
+                </button>
+                <button type="button" class="btn-rag-banner" onclick="navigateTo('rag')">
+                  🧠 Consulta Inteligente com RAG (N3)
+                </button>
+              </div>
             </div>
           </div>
 
@@ -771,6 +787,147 @@
               </button>
             </div>
           </div>
+        </section>
+
+        <!-- ================================================================
+             VIEW 7: 3ª ETAPA (N3) - CONSULTA INTELIGENTE COM RAG
+             (RAG SIMPLES 25% + RAG EMBEDDINGS / SEMÂNTICA 35%)
+             ================================================================ -->
+        <section class="view-section" id="view-rag">
+          <div class="page-title-box">
+            <h1 class="page-title">Consulta Inteligente com RAG (3ª Etapa - N3)</h1>
+            <p class="page-subtitle">Faça perguntas em linguagem natural sobre o Banco de Dados utilizando Agente Inteligente (RAG Simples e RAG Embeddings / Busca Semântica)</p>
+          </div>
+
+          <!-- Card de Configuração & Pergunta -->
+          <div class="content-card">
+            <div class="rag-top-bar">
+              <div class="card-header-styled" style="margin-bottom: 0;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/>
+                  <path d="M16 14a4 4 0 0 1 4 4v2H4v-2a4 4 0 0 1 4-4h8z"/>
+                </svg>
+                <span>Agente de Consulta ao Banco de Dados (LLM Gemini)</span>
+              </div>
+
+              <!-- Status da Base Vetorial -->
+              <div class="rag-vector-status">
+                <span class="vector-badge" id="rag-vector-badge">Base Vetorial: carregando...</span>
+                <button type="button" class="btn-reindex" id="btn-rag-reindex" title="Atualizar vetores de embeddings no SQLite">
+                  🔄 Reindexar Embeddings
+                </button>
+              </div>
+            </div>
+
+            <!-- Chave API Gemini (sincronizada com a tela de Extração) -->
+            <div class="form-group" style="margin-top: 18px;">
+              <label for="rag-api-key-input" class="form-label">
+                <span>Chave API Gemini <strong class="text-danger">*</strong></span>
+                <span class="label-badge text-danger">(Obrigatório — sincronizada com a aba Extração)</span>
+              </label>
+              <div class="key-input-wrapper">
+                <input
+                  type="password"
+                  id="rag-api-key-input"
+                  class="form-control font-mono"
+                  placeholder="Cole aqui sua API Key do Google AI Studio (ex: AIzaSy...)"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn-toggle-key" id="btn-rag-toggle-key" title="Mostrar/Ocultar chave">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Seletor de Tipo de RAG -->
+            <div class="form-group">
+              <label class="form-label">Escolha o Modo de Busca RAG:</label>
+              <div class="rag-mode-selector">
+                <label class="rag-mode-option active" data-mode="simples">
+                  <input type="radio" name="rag-mode" value="simples" checked />
+                  <div class="rag-mode-icon">🔎</div>
+                  <div class="rag-mode-text">
+                    <strong>RAG Simples (25%)</strong>
+                    <span>Busca lexical por palavras-chave no banco + LLM</span>
+                  </div>
+                </label>
+
+                <label class="rag-mode-option" data-mode="embeddings">
+                  <input type="radio" name="rag-mode" value="embeddings" />
+                  <div class="rag-mode-icon">🧠</div>
+                  <div class="rag-mode-text">
+                    <strong>RAG Embeddings (35%)</strong>
+                    <span>Busca semântica vetorial (Similaridade de Cosseno) + LLM</span>
+                  </div>
+                </label>
+
+                <label class="rag-mode-option" data-mode="comparar">
+                  <input type="radio" name="rag-mode" value="comparar" />
+                  <div class="rag-mode-icon">⚡</div>
+                  <div class="rag-mode-text">
+                    <strong>Comparar Ambos</strong>
+                    <span>Executa Simples e Semântico lado a lado</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Campo de Pergunta -->
+            <div class="form-group">
+              <label for="rag-question-input" class="form-label">
+                <span>Digite sua pergunta sobre o Banco de Dados <strong class="text-danger">*</strong></span>
+              </label>
+              <div class="rag-question-row">
+                <textarea
+                  id="rag-question-input"
+                  class="form-control rag-textarea"
+                  rows="2"
+                  placeholder="Ex: Quanto gastamos com manutenção de trator ou troca de óleo? Quais contas vencem em dezembro?"
+                ></textarea>
+                <button type="button" class="btn-rag-submit" id="btn-rag-submit">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13"/>
+                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                  </svg>
+                  <span id="btn-rag-submit-text">Consultar RAG</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Perguntas Sugeridas (Facilitam testes e demonstração da diferença Simples vs Semântico) -->
+            <div class="rag-suggestions">
+              <span class="rag-suggestions-label">💡 Sugestões de perguntas (clique para preencher):</span>
+              <div class="rag-chips">
+                <button type="button" class="rag-chip" data-question="Quanto gastamos com manutenção de máquinas, troca de óleo ou peças de trator?">
+                  🚜 Manutenção / troca de óleo
+                </button>
+                <button type="button" class="rag-chip" data-question="Quais gastos temos relacionados a plantio, lavoura e adubação?">
+                  🌱 Plantio e adubação (teste semântico)
+                </button>
+                <button type="button" class="rag-chip" data-question="Temos alguma despesa com encanamento ou sistema de irrigação?">
+                  💧 Encanamento / irrigação (teste semântico)
+                </button>
+                <button type="button" class="rag-chip" data-question="Qual o resumo financeiro completo de contas a pagar, contas a receber e fornecedores cadastrados?">
+                  📊 Resumo financeiro completo
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Estado de Carregamento -->
+          <div class="content-card rag-loading-card" id="rag-loading" style="display: none;">
+            <div class="rag-spinner"></div>
+            <div>
+              <strong id="rag-loading-title">Processando consulta RAG...</strong>
+              <p id="rag-loading-desc">Recuperando registros do Banco de Dados e elaborando resposta com o LLM Gemini.</p>
+            </div>
+          </div>
+
+          <!-- Área de Resultados (Suporta modo único ou comparação lado a lado) -->
+          <div id="rag-results-container" class="rag-results-grid" style="display: none;"></div>
         </section>
       </div>
     </main>
